@@ -93,7 +93,21 @@ const ICONS = {
   back: 'M15 5 L8 12 L15 19',
   chev: 'M9 5 L16 12 L9 19'
 };
+function crownLogo(cls) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 1584 800');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Cairo Kings');
+  if (cls) svg.setAttribute('class', cls);
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', 'M0 0 L398 348 L796 0 L1194 348 L1584 0 L1584 800 L0 800 Z');
+  p.setAttribute('fill', 'var(--crown)');
+  svg.appendChild(p);
+  return svg;
+}
 function icon(name, cls) {
+  if (name === 'crown') return crownLogo(cls);
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -298,7 +312,7 @@ function navItems() {
 function shell(content, active) {
   const name = (S.player && S.player.full_name) || (S.staff && S.staff.display_name) || S.user.email;
   const top = h('header', { class: 'topbar' },
-    h('div', { class: 'brand' }, icon('crown'), h('div', null, 'Cairo Kings', h('small', null, t('app_subtitle')))),
+    h('a', { class: 'brand', href: isPlayer() ? '#/home' : '#/admin', style: 'text-decoration:none;color:inherit' }, crownLogo(), h('div', null, h('div', { class: 'word' }, 'Cairo Kings'), h('small', null, t('app_subtitle')))),
     h('div', { class: 'spacer' }),
     h('button', { class: 'iconbtn', onclick: toggleLang, 'aria-label': 'Language' }, lang === 'ar' ? 'EN' : 'ع'),
     h('a', { href: '#/profile', 'aria-label': t('profile'), style: 'text-decoration:none' }, avatarEl(name, S.avatarUrl))
@@ -388,9 +402,10 @@ function renderAuth() {
   }, field(t('email'), email), field(t('password'), pass), confirmWrap, err, submit);
   paint();
   app.replaceChildren(h('div', { class: 'auth' },
-    h('div', { class: 'logo' }, icon('crown'), h('h1', null, 'Cairo Kings'), h('div', { class: 'muted' }, t('app_subtitle'))),
+    h('div', { class: 'logo' }, crownLogo(), h('h1', null, 'Cairo Kings'), h('div', { class: 'tag' }, t('app_subtitle'))),
     tabs, form, hint,
-    h('div', { style: 'text-align:center;margin-top:24px' }, h('button', { class: 'iconbtn', onclick: toggleLangAuth }, lang === 'ar' ? 'English' : 'العربية'))));
+    h('div', { style: 'text-align:center;margin-top:24px' }, h('button', { class: 'iconbtn', onclick: toggleLangAuth }, lang === 'ar' ? 'English' : 'العربية')),
+    h('div', { class: 'slogan' }, 'All Hail the Kings')));
 }
 function toggleLangAuth() { lang = lang === 'ar' ? 'en' : 'ar'; store.set('kings_lang', lang); applyLang(); route(); }
 
@@ -411,7 +426,7 @@ function renderClaim() {
     })
   }, field(t('invite_code'), code), err, btn);
   app.replaceChildren(h('div', { class: 'auth' },
-    h('div', { class: 'logo' }, icon('crown'), h('h1', null, t('claim_title'))),
+    h('div', { class: 'logo' }, crownLogo(), h('h1', null, t('claim_title'))),
     h('p', { class: 'muted' }, t('claim_text')), h('p', { class: 'small muted' }, t('signed_in_as', { email: S.user.email })),
     form,
     h('div', { style: 'text-align:center;margin-top:24px' }, h('button', { class: 'btn ghost', onclick: signOut }, t('sign_out')))));
@@ -421,6 +436,60 @@ async function signOut() {
   S.user = null; S.staff = null; S.player = null; S.avatarUrl = null;
   location.hash = '';
   route();
+}
+
+// ---------------------------------------------------------------- owner: mark a month paid / unpaid
+// One row per player-month. Tapping a status saves straight away.
+function feeEditor(player, month, existing, opts) {
+  opts = opts || {};
+  let cur = existing ? Object.assign({}, existing) : null;
+  const defaultDue = () => (cur && cur.amount_due > 0 ? cur.amount_due : player.monthly_fee);
+  const dueIn = h('input', { type: 'number', min: 0, step: 1, inputmode: 'numeric', value: defaultDue(), 'aria-label': t('due') });
+  const partIn = h('input', { type: 'number', min: 0, step: 1, inputmode: 'numeric', placeholder: t('amount_paid'), value: cur && cur.status === 'partial' ? cur.amount_paid : '' });
+  const partSave = h('button', { class: 'btn small primary', type: 'button' }, t('save'));
+  const partWrap = h('span', { class: 'row', style: (cur && cur.status === 'partial') ? '' : 'display:none' }, t('amount_paid') + ':', partIn, partSave);
+  const status = h('span');
+  const seg = h('div', { class: 'seg' });
+  const OPTS = [['paid', t('mark_paid')], ['owed', t('mark_unpaid')], ['partial', t('mark_part')], ['excused', t('st_excused')], ['exempt', t('st_exempt')]];
+  async function save(st, due, paid) {
+    const row = { player_id: player.id, month, amount_due: due, amount_paid: paid, status: st, updated_at: new Date().toISOString(),
+      note: st === 'excused' ? t('excused_note') : null };
+    const saved = await q(sb.from('dues').upsert(row, { onConflict: 'player_id,month' }).select('*').single());
+    cur = saved;
+    paint();
+    if (opts.onSaved) opts.onSaved(saved);
+    toast(t('fee_marked', { name: player.full_name.split(' ')[0], month: fmtMonth(month), status: t('st_' + st) }));
+  }
+  function paint() {
+    seg.replaceChildren(...OPTS.map(([st, label]) => {
+      const b = h('button', { type: 'button', class: cur && cur.status === st ? 'on ' + st : '' }, label);
+      b.addEventListener('click', busy(b, async () => {
+        const due = parseInt(dueIn.value, 10) || player.monthly_fee;
+        if (st === 'partial') { partWrap.style.display = ''; partIn.focus(); return; }
+        partWrap.style.display = 'none';
+        if (st === 'paid') await save('paid', due, due);
+        else if (st === 'owed') await save('owed', due, 0);
+        else await save(st, 0, 0);
+      }));
+      return b;
+    }));
+    status.replaceChildren(cur ? (cur.amount_due ? t('paid_of', { paid: money(cur.amount_paid), due: money(cur.amount_due) }) : '') : t('not_recorded'));
+    if (cur && cur.amount_due > 0) dueIn.value = cur.amount_due;
+  }
+  partSave.addEventListener('click', busy(partSave, async () => {
+    const due = parseInt(dueIn.value, 10) || player.monthly_fee;
+    const paid = parseInt(partIn.value, 10) || 0;
+    if (paid <= 0) { toast(t('enter_amount'), true); return; }
+    await save(paid >= due ? 'paid' : 'partial', due, Math.min(paid, due));
+  }));
+  paint();
+  return h('div', { class: 'fee-row' },
+    h('div', { class: 'row between', style: 'margin-bottom:8px' },
+      h('div', { class: 'title' }, opts.label || player.full_name),
+      h('span', { class: 'muted small' }, opts.sub || '')),
+    seg,
+    h('div', { class: 'meta' }, t('due') + ':', dueIn, h('span', null, t('egp')), h('span', { style: 'flex:1' }), status),
+    h('div', { class: 'meta' }, partWrap));
 }
 
 // ---------------------------------------------------------------- shared pieces
@@ -988,13 +1057,30 @@ on('/admin/player/(new|[0-9a-f-]+)', async (id) => {
           }));
           return b;
         })())));
-    // fee history (owner)
+    // fees (owner): balance + one-tap marking per month
     const dues = await q(sb.from('dues').select('*').eq('player_id', p.id).order('month', { ascending: false }));
-    const sum = duesSummary(dues);
-    out.appendChild(h('div', { class: 'card ' + (sum.balance ? 'warn' : 'ok') }, h('div', { class: 'row between' },
-      h('div', null, h('div', { class: 'muted small' }, t('balance_due')), h('div', { class: 'big' }, money(sum.balance))),
-      sum.balance ? h('div', { class: 'small muted' }, t('oldest_unpaid', { month: fmtMonth(sum.oldest), days: sum.days })) : null),
-    dues.length ? h('div', { class: 'row wrap', style: 'margin-top:8px' }, dues.slice(0, 8).map((d) => chip(fmtMonth(d.month).split(' ')[0] + ': ' + t('st_' + d.status), d.status))) : null));
+    const balCard = h('div');
+    const paintBal = () => {
+      const sum = duesSummary(dues);
+      balCard.replaceChildren(h('div', { class: 'card ' + (sum.balance ? (sum.days >= CFG.blockAfterDays ? 'danger' : 'warn') : 'ok') }, h('div', { class: 'row between' },
+        h('div', null, h('div', { class: 'muted small' }, sum.balance ? t('balance_due') : t('all_paid')), h('div', { class: 'big' }, money(sum.balance))),
+        sum.balance ? h('div', { class: 'small muted', style: 'max-width:50%' }, t('oldest_unpaid', { month: fmtMonth(sum.oldest), days: sum.days })) : null)));
+    };
+    paintBal();
+    out.appendChild(balCard);
+    const months = Array.from(new Set([...nextMonths(1), ...recentMonths(6), ...dues.map((d) => String(d.month).slice(0, 10))])).sort().reverse();
+    const dmap = Object.fromEntries(dues.map((d) => [String(d.month).slice(0, 10), d]));
+    out.appendChild(h('h2', null, t('fees_by_month')));
+    out.appendChild(h('p', { class: 'muted small' }, t('quick_mark_hint')));
+    out.appendChild(h('div', { class: 'list' }, months.map((m) => feeEditor(p, m, dmap[m], {
+      label: fmtMonth(m),
+      onSaved: (saved) => {
+        const i = dues.findIndex((d) => String(d.month).slice(0, 10) === m);
+        if (i >= 0) dues[i] = saved; else dues.push(saved);
+        paintBal();
+      }
+    }))));
+    out.appendChild(h('h2', null, t('player_details')));
   }
   out.appendChild(form);
   return out;
@@ -1379,7 +1465,54 @@ on('/admin/payments', async () => {
       h('div', { style: 'margin-top:8px' }, note), h('div', { class: 'btnrow', style: 'margin-top:8px' }, ok, no)));
   }
 
+  // monthly fees grid
+  let month = store.get('dues_month', currentMonth());
+  const monthSel = select(Array.from(new Set([...nextMonths(1), ...recentMonths(8)])).sort().reverse().map((m) => [m, fmtMonth(m)]), month);
+  const grid = h('div');
+  const gridSearch = h('input', { type: 'text', placeholder: t('search_name') });
+  let gridDiv = 'all';
+  const gridFilters = h('div', { class: 'filters' });
+  function paintGrid() {
+    const dues = allDues.filter((d) => String(d.month).slice(0, 10) === month);
+    const dmap = Object.fromEntries(dues.map((d) => [d.player_id, d]));
+    const sq = gridSearch.value.trim().toLowerCase();
+    const shown = players.filter((p) => (p.status === 'active' || dmap[p.id]) && (gridDiv === 'all' || p.division === gridDiv) && (!sq || p.full_name.toLowerCase().includes(sq)));
+    const missing = players.filter((p) => !dmap[p.id] && p.status === 'active');
+    gridFilters.replaceChildren(...['all', 'A', 'B'].map((d) => h('button', { class: gridDiv === d ? 'on' : '', onclick: () => { gridDiv = d; paintGrid(); } }, d === 'all' ? t('div_all') : t('div_x', { d }))));
+    const gen = h('button', { class: 'btn small' }, t('create_month_fees', { n: missing.length }));
+    gen.disabled = !missing.length;
+    gen.addEventListener('click', busy(gen, async () => {
+      if (!window.confirm(t('create_month_confirm', { n: missing.length, month: fmtMonth(month) }))) return;
+      const rows = missing.map((p) => ({ player_id: p.id, month, amount_due: p.monthly_fee, amount_paid: 0, status: p.monthly_fee === 0 ? 'exempt' : 'owed' }));
+      await q(sb.from('dues').insert(rows));
+      toast(t('saved'));
+      route();
+    }));
+    const done = dues.filter((d) => d.status === 'paid').length;
+    grid.replaceChildren(
+      h('div', { class: 'row wrap', style: 'margin-bottom:10px;justify-content:space-between' },
+        h('span', { class: 'small' }, t('month_progress', { paid: done, total: players.filter((p) => p.status === 'active').length })), gen),
+      gridFilters,
+      h('div', { class: 'list' }, shown.length ? shown.map((p) => feeEditor(p, month, dmap[p.id], {
+        sub: t('div_x', { d: p.division }) + ' · ' + money(p.monthly_fee),
+        onSaved: (saved) => {
+          const i = allDues.findIndex((x) => x.player_id === p.id && String(x.month).slice(0, 10) === month);
+          if (i >= 0) allDues[i] = saved; else allDues.push(saved);
+          paintOwing();
+        }
+      })) : h('div', { class: 'empty' }, t('no_results'))),
+      h('p', { class: 'muted small' }, t('month_fees_hint')));
+  }
+  gridSearch.addEventListener('input', paintGrid);
+  monthSel.addEventListener('change', () => { month = monthSel.value; store.set('dues_month', month); paintGrid(); });
+  paintGrid();
+  out.appendChild(h('h2', null, t('monthly_fees')));
+  out.appendChild(h('p', { class: 'muted small' }, t('quick_mark_hint')));
+  out.appendChild(h('div', { class: 'inline-fields' }, field(t('month'), monthSel), field(t('search_name'), gridSearch)));
+  out.appendChild(grid);
   // outstanding by player
+  const owingBox = h('div');
+  function paintOwing() {
   const byPlayer = {};
   allDues.forEach((d) => {
     if ((d.status === 'owed' || d.status === 'partial') && d.amount_due > d.amount_paid) {
@@ -1389,67 +1522,16 @@ on('/admin/payments', async () => {
     }
   });
   const owing = Object.entries(byPlayer).map(([pid, b]) => Object.assign({ pid, days: daysBetween(b.oldest, cairoToday()) }, b)).sort((a, b) => b.days - a.days);
-  out.appendChild(h('h2', null, t('outstanding_by_player', { total: money(owing.reduce((s, x) => s + x.owed, 0)) })));
-  out.appendChild(owing.length ? h('div', { class: 'list' }, owing.map((o) => h('a', { class: 'item', href: '#/admin/player/' + o.pid },
+  owingBox.replaceChildren(h('h2', null, t('outstanding_by_player', { total: money(owing.reduce((s, x) => s + x.owed, 0)) })),
+    owing.length ? h('div', { class: 'list' }, owing.map((o) => h('a', { class: 'item', href: '#/admin/player/' + o.pid },
     h('div', { class: 'grow' }, h('div', { class: 'title' }, (pname[o.pid] || {}).full_name || '?'),
       h('div', { class: 'muted small' }, t('since_month', { month: fmtMonth(o.oldest), days: o.days }))),
     o.days >= CFG.blockAfterDays ? chip(t('blocked'), 'owed') : (o.days >= 31 ? chip(t('talk_to_them'), 'partial') : null),
     h('strong', null, money(o.owed))))) : h('div', { class: 'card ok' }, t('nobody_owes')));
-
-  // monthly fees grid
-  let month = store.get('dues_month', currentMonth());
-  const monthSel = select(Array.from(new Set([...nextMonths(1), ...recentMonths(8)])).sort().reverse().map((m) => [m, fmtMonth(m)]), month);
-  const grid = h('div');
-  function paintGrid() {
-    const dues = allDues.filter((d) => d.month === month);
-    const dmap = Object.fromEntries(dues.map((d) => [d.player_id, d]));
-    const active = players.filter((p) => p.status === 'active' || dmap[p.id]);
-    const missing = active.filter((p) => !dmap[p.id] && p.status === 'active');
-    const gen = h('button', { class: 'btn small primary' }, t('create_month_fees', { n: missing.length }));
-    gen.disabled = !missing.length;
-    gen.addEventListener('click', busy(gen, async () => {
-      if (!window.confirm(t('create_month_confirm', { n: missing.length, month: fmtMonth(month) }))) return;
-      const rows = missing.map((p) => ({ player_id: p.id, month, amount_due: p.monthly_fee, amount_paid: 0, status: p.monthly_fee === 0 ? 'exempt' : 'owed' }));
-      await q(sb.from('dues').insert(rows));
-      toast(t('saved'));
-      route();
-    }));
-    const rows = active.map((p) => {
-      const d = dmap[p.id] || { amount_due: p.monthly_fee, amount_paid: 0, status: '' };
-      const st = select([['', '–'], ...['paid', 'partial', 'owed', 'excused', 'exempt'].map((s) => [s, t('st_' + s)])], d.status);
-      const due = h('input', { type: 'number', min: 0, step: 1, value: d.amount_due, 'aria-label': t('due') });
-      const paid = h('input', { type: 'number', min: 0, step: 1, value: d.amount_paid, 'aria-label': t('paid') });
-      st.addEventListener('change', () => {
-        if (st.value === 'excused' || st.value === 'exempt') { due.value = 0; paid.value = 0; }
-        if (st.value === 'paid' && +paid.value < +due.value) paid.value = due.value;
-      });
-      const sv = h('button', { class: 'btn small primary' }, t('save'));
-      sv.addEventListener('click', busy(sv, async () => {
-        if (!st.value) { toast(t('pick_status'), true); return; }
-        const row = { player_id: p.id, month, amount_due: parseInt(due.value, 10) || 0, amount_paid: parseInt(paid.value, 10) || 0, status: st.value, updated_at: new Date().toISOString() };
-        const saved = await q(sb.from('dues').upsert(row, { onConflict: 'player_id,month' }).select('*').single());
-        const idx = allDues.findIndex((x) => x.player_id === p.id && x.month === month);
-        if (idx >= 0) allDues[idx] = saved; else allDues.push(saved);
-        toast(t('saved'));
-      }));
-      return h('div', { class: 'item', style: 'display:block' },
-        h('div', { class: 'row between', style: 'margin-bottom:8px' }, h('div', { class: 'title' }, p.full_name),
-          h('span', { class: 'muted small' }, t('div_x', { d: p.division }), ' · ', money(p.monthly_fee))),
-        h('div', { class: 'duesrow' },
-          h('label', null, h('span', null, t('status')), st),
-          h('label', null, h('span', null, t('due')), due),
-          h('label', null, h('span', null, t('paid')), paid),
-          sv));
-    });
-    grid.replaceChildren(
-      h('div', { class: 'row wrap', style: 'margin-bottom:10px' }, gen, h('span', { class: 'muted small' }, t('month_fees_hint'))),
-      h('div', { class: 'list' }, rows));
   }
-  monthSel.addEventListener('change', () => { month = monthSel.value; store.set('dues_month', month); paintGrid(); });
-  paintGrid();
-  out.appendChild(h('h2', null, t('monthly_fees')));
-  out.appendChild(field(t('month'), monthSel));
-  out.appendChild(grid);
+  paintOwing();
+
+  out.appendChild(owingBox);
   return out;
 }, { owner: true });
 

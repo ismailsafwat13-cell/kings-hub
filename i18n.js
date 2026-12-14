@@ -112,8 +112,12 @@ en: {
   reject_no_note: 'Reject without a note to the player?', outstanding_by_player: 'Outstanding: {total}', since_month: 'Since {month} ({days} days)',
   blocked: 'Blocked', talk_to_them: '31+ days', nobody_owes: 'Nobody owes anything.', monthly_fees: 'Monthly fees',
   create_month_fees: 'Add fees for {n} players', create_month_confirm: 'Add {month} fees for {n} active players at their monthly rate?',
-  month_fees_hint: 'Set Excused for players who attended no practices that month.', pick_status: 'Choose a status first.',
-  player: 'Player', due: 'Due', paid: 'Paid'
+  month_fees_hint: 'Excused = attended no practices that month, so no fee. No fee = exempt (e.g. head coach).', pick_status: 'Choose a status first.',
+  player: 'Player', due: 'Due', paid: 'Paid',
+  mark_paid: 'Paid', mark_unpaid: 'Unpaid', mark_part: 'Part', amount_paid: 'Amount paid', not_recorded: 'Not recorded',
+  excused_note: 'Excused: no practices attended', fee_marked: '{name} · {month}: {status}',
+  fees_by_month: 'Fees by month', player_details: 'Player details', month_progress: '{paid} of {total} active players paid',
+  quick_mark_hint: 'Tap to mark a month. Paid and Unpaid use the amount in Due, so change it first if this month is different (e.g. 500 for December, Division B). Part lets you enter what they paid.'
 },
 
 ar: {
@@ -228,7 +232,11 @@ ar: {
   reject_no_note: 'رفض بدون ملاحظة للاعب؟', outstanding_by_player: 'المستحقات: {total}', since_month: 'منذ {month} ({days} يوم)',
   blocked: 'موقوف', talk_to_them: '+31 يوم', nobody_owes: 'لا توجد مستحقات على أحد.', monthly_fees: 'الاشتراكات الشهرية',
   create_month_fees: 'إضافة اشتراك {n} لاعب', create_month_confirm: 'إضافة اشتراكات {month} لـ{n} لاعب نشط حسب اشتراكهم الشهري؟',
-  month_fees_hint: 'اختر "معفى" للاعب الذي لم يحضر أي تمرين في الشهر.', pick_status: 'اختر الحالة أولًا.',
-  player: 'اللاعب', due: 'المستحق', paid: 'المدفوع'
+  month_fees_hint: '"معفى" = لم يحضر أي تمرين في الشهر فلا يوجد اشتراك. "بدون رسوم" = معفى دائمًا (مثل المدرب الرئيسي).', pick_status: 'اختر الحالة أولًا.',
+  player: 'اللاعب', due: 'المستحق', paid: 'المدفوع',
+  mark_paid: 'مدفوع', mark_unpaid: 'غير مدفوع', mark_part: 'جزئي', amount_paid: 'المبلغ المدفوع', not_recorded: 'غير مسجل',
+  excused_note: 'معفى: لم يحضر أي تمرين', fee_marked: '{name} · {month}: {status}',
+  fees_by_month: 'الاشتراكات بالشهر', player_details: 'بيانات اللاعب', month_progress: '{paid} من {total} لاعب نشط دفعوا',
+  quick_mark_hint: 'اضغط لتحديد حالة الشهر. "مدفوع" و"غير مدفوع" يستخدمان المبلغ في خانة المستحق، فغيّره أولًا إذا كان الشهر مختلفًا (مثل 500 لشهر ديسمبر للقسم B). "جزئي" لإدخال المبلغ المدفوع.'
 }
 };
