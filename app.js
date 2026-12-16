@@ -540,6 +540,47 @@ function announcementCard(a) {
 }
 function statusChip(st) { return chip(t('st_' + st), st); }
 
+// ---------------- QR check-in helpers
+// Same window as the database: from 90 min before meet/start until the end
+// (or 3 h after the start). The database has the final say.
+function checkinWindow(ev) {
+  const start = new Date(ev.starts_at).getTime();
+  const first = ev.meet_at ? Math.min(new Date(ev.meet_at).getTime(), start) : start;
+  return { opens: first - 90 * 60000, closes: ev.ends_at ? new Date(ev.ends_at).getTime() : start + 3 * 3600000 };
+}
+function checkinOpen(ev) {
+  const w = checkinWindow(ev), n = Date.now();
+  return !ev.cancelled && n >= w.opens && n <= w.closes;
+}
+function checkinErr(e) {
+  const k = (((e && e.message) || '').match(/checkin_[a-z_]+/) || [])[0];
+  return k ? t(k) : errMsg(e);
+}
+function checkinUrl(code) {
+  return location.origin + location.pathname + '#/checkin/' + code;
+}
+function qrSvg(text) {
+  const qr = window.qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount(), pad = 4, size = n + pad * 2;
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += 'M' + (c + pad) + ' ' + (r + pad) + 'h1v1h-1z';
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', t('qr_alt'));
+  const bg = document.createElementNS(NS, 'rect');
+  bg.setAttribute('width', size); bg.setAttribute('height', size); bg.setAttribute('fill', '#fff');
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', d); p.setAttribute('fill', '#000');
+  svg.append(bg, p);
+  return svg;
+}
+const spacedCode = (c) => (c ? c.slice(0, 3) + ' ' + c.slice(3) : '');
+
 // ================================================================ PLAYER VIEWS
 on('/home', async () => {
   const now = new Date().toISOString();
@@ -564,6 +605,16 @@ on('/home', async () => {
   if (events.length) {
     const ev = events[0];
     const mine = await q(sb.from('rsvps').select('response').eq('event_id', ev.id).eq('player_id', p.id).maybeSingle());
+    if (checkinOpen(ev)) {
+      const a = await q(sb.from('attendance').select('status,checked_in_at').eq('event_id', ev.id).eq('player_id', p.id).maybeSingle());
+      out.appendChild(a && a.checked_in_at
+        ? h('div', { class: 'card ok row between' },
+          h('div', null, h('strong', null, t('checked_in_title')), h('div', { class: 'muted small' }, t('arrived_at', { time: fmtTime(a.checked_in_at) }))),
+          statusChip(a.status))
+        : h('a', { class: 'card tap warn checkin-cta', href: '#/checkin' },
+          h('div', { class: 'grow' }, h('strong', null, t('checkin_cta')), h('div', { class: 'muted small' }, t('checkin_cta_sub'))),
+          icon('chev', 'chev')));
+    }
     out.appendChild(eventCard(ev, mine && mine.response, true));
   } else out.appendChild(h('div', { class: 'card muted' }, t('no_events')));
 
@@ -602,7 +653,7 @@ on('/schedule', async () => {
   const [events, rsvps, att] = await Promise.all([
     q(sb.from('events').select('*').gte('starts_at', since).order('starts_at').limit(40)),
     isPlayer() ? q(sb.from('rsvps').select('event_id,response').eq('player_id', S.player.id)) : [],
-    isPlayer() ? q(sb.from('attendance').select('event_id,status').eq('player_id', S.player.id)) : []
+    isPlayer() ? q(sb.from('attendance').select('event_id,status,checked_in_at').eq('player_id', S.player.id)) : []
   ]);
   const mine = Object.fromEntries(rsvps.map((r) => [r.event_id, r.response]));
   const out = h('div', null, h('h1', null, t('nav_schedule')));
@@ -618,16 +669,67 @@ on('/schedule', async () => {
       const evIds = att.map((a) => a.event_id);
       const evs = await q(sb.from('events').select('id,title,starts_at,type').in('id', evIds).order('starts_at', { ascending: false }).limit(15));
       const st = Object.fromEntries(att.map((a) => [a.event_id, a.status]));
+      const arrived = Object.fromEntries(att.filter((a) => a.checked_in_at).map((a) => [a.event_id, a.checked_in_at]));
       out.appendChild(h('div', { class: 'grid2', style: 'margin-bottom:12px' },
         h('div', { class: 'kpi' }, h('div', { class: 'label' }, t('attendance_rate')), h('div', { class: 'value' }, pct == null ? '–' : pct + '%')),
         h('div', { class: 'kpi' }, h('div', { class: 'label' }, t('sessions_recorded')), h('div', { class: 'value' }, String(att.length)))));
       out.appendChild(h('div', { class: 'list' }, evs.map((e) => h('div', { class: 'item' },
-        h('div', { class: 'grow' }, h('div', { class: 'title ellipsis' }, e.title), h('div', { class: 'muted small' }, fmtDay(e.starts_at))),
+        h('div', { class: 'grow' }, h('div', { class: 'title ellipsis' }, e.title),
+          h('div', { class: 'muted small' }, fmtDay(e.starts_at), arrived[e.id] ? ' · ' + t('arrived_at', { time: fmtTime(arrived[e.id]) }) : '')),
         statusChip(st[e.id])))));
     }
   }
   return out;
 });
+
+// Player arrives here by scanning the coach's QR (#/checkin/CODE),
+// or from Home to type the code by hand (#/checkin).
+on('/checkin(?:/([A-Za-z0-9]{4,12}))?', async (code) => {
+  const out = h('div', null, backLink('#/home', t('nav_home')), h('h1', null, t('checkin_title')));
+  const result = h('div');
+  const input = h('input', { type: 'text', inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', maxlength: 8,
+    placeholder: 'ABC 234', class: 'code-input', 'aria-label': t('checkin_code') });
+  const btn = h('button', { class: 'btn primary block', type: 'submit' }, t('checkin_button'));
+  const err = h('div', { class: 'formerr' });
+  function showResult(r) {
+    const late = r.status === 'late';
+    result.replaceChildren(h('div', { class: 'card checkin-done ' + (late ? 'is-late' : 'is-ontime') },
+      h('div', { class: 'tick', 'aria-hidden': 'true' }, '✓'),
+      h('div', { class: 'big' }, r.already ? t('checkin_already') : t('checkin_success')),
+      h('div', { class: 'title', style: 'margin:6px 0 2px' }, r.title),
+      h('div', { class: 'muted' }, t('arrived_at', { time: fmtTime(r.checked_in_at) })),
+      h('div', { style: 'margin-top:10px' }, statusChip(r.status)),
+      late && !r.already ? h('p', { class: 'small muted', style: 'margin:10px 0 0' }, t('checkin_late_note')) : null));
+    form.style.display = 'none';
+  }
+  async function submit(c) {
+    err.textContent = '';
+    try {
+      const r = await q(sb.rpc('check_in', { p_code: c }));
+      showResult(r);
+      if (location.hash !== '#/checkin') history.replaceState(null, '', '#/checkin');
+      return true;
+    } catch (e) {
+      err.textContent = checkinErr(e);
+      return false;
+    }
+  }
+  const form = h('form', {
+    class: 'card',
+    onsubmit: busy(btn, async () => {
+      const c = input.value.replace(/[^A-Za-z0-9]/g, '');
+      if (c.length !== 6) { err.textContent = t('checkin_bad_code'); return; }
+      await submit(c);
+    })
+  }, h('p', { class: 'muted small' }, t('checkin_how')), field(t('checkin_code'), input), err, btn);
+  add(out, [result, form]);
+  if (code) {
+    result.replaceChildren(h('div', { class: 'card muted' }, t('checkin_working')));
+    const ok = await submit(code);
+    if (!ok) result.replaceChildren();
+  }
+  return out;
+}, { player: true });
 
 on('/playbook', async () => {
   const plays = await q(sb.from('plays').select('id,name,side,division,formation,tags,install_week,published,assignments').order('side').order('name'));
@@ -1114,6 +1216,7 @@ on('/admin/event-edit/(new|[0-9a-f-]+)', async (id) => {
   const loc = h('input', { type: 'text', value: e.location || '' });
   const opp = h('input', { type: 'text', value: e.opponent || '' });
   const notes = h('textarea', null, e.notes || '');
+  const lateAfter = h('input', { type: 'number', min: 0, max: 120, value: e.late_after_min != null ? e.late_after_min : 10 });
   const repeat = h('input', { type: 'number', min: 1, max: 12, value: 1 });
   const save = h('button', { class: 'btn primary block', type: 'submit' }, t('save'));
   const err = h('div', { class: 'formerr' });
@@ -1126,7 +1229,8 @@ on('/admin/event-edit/(new|[0-9a-f-]+)', async (id) => {
         type: type.value, division: division.value,
         title: title.value.trim() || (t('type_' + type.value) + ' · ' + divisionLabel(division.value)),
         starts_at: cairoInputToISO(starts.value), ends_at: cairoInputToISO(ends.value), meet_at: cairoInputToISO(meet.value),
-        location: loc.value.trim() || null, opponent: opp.value.trim() || null, notes: notes.value.trim() || null
+        location: loc.value.trim() || null, opponent: opp.value.trim() || null, notes: notes.value.trim() || null,
+        late_after_min: Math.max(0, Math.min(120, Number.isFinite(parseInt(lateAfter.value, 10)) ? parseInt(lateAfter.value, 10) : 10))
       };
       if (isNew) {
         const n = Math.max(1, Math.min(12, parseInt(repeat.value, 10) || 1));
@@ -1148,6 +1252,7 @@ on('/admin/event-edit/(new|[0-9a-f-]+)', async (id) => {
   h('div', { class: 'inline-fields' }, field(t('type'), type), field(t('division'), division)),
   field(t('title'), title, t('title_hint')),
   field(t('starts'), starts, t('cairo_time')), h('div', { class: 'inline-fields' }, field(t('ends'), ends), field(t('meet_time'), meet)),
+  field(t('late_after'), lateAfter, t('late_after_hint')),
   field(t('location'), loc), field(t('opponent'), opp), field(t('notes'), notes),
   isNew ? field(t('repeat_weekly'), repeat, t('repeat_hint')) : null, err, save);
   return h('div', null, backLink(isNew ? '#/admin/events' : '#/admin/event/' + id, t('back')), h('h1', null, isNew ? t('add_event') : t('edit_event')), form);
@@ -1163,7 +1268,11 @@ on('/admin/event/([0-9a-f-]+)', async (id) => {
   const players = ros.filter((p) => p.status === 'active' && (e.division === 'all' || p.division === e.division));
   const rmap = Object.fromEntries(rsvps.map((r) => [r.player_id, r]));
   const amap = Object.fromEntries(att.map((a) => [a.player_id, a.status]));
+  const arrived = Object.fromEntries(att.filter((a) => a.checked_in_at).map((a) => [a.player_id, a.checked_in_at]));
   const out = h('div', null, backLink('#/admin/events', t('events_attendance')), h('h1', null, e.title));
+  if (!e.cancelled && Date.now() <= checkinWindow(e).closes) {
+    out.appendChild(h('a', { class: 'btn primary block', href: '#/admin/checkin/' + e.id, style: 'margin-bottom:12px' }, t('show_qr')));
+  }
   out.appendChild(h('div', { class: 'card' }, h('div', null, fmtDateTime(e.starts_at), e.ends_at ? ' – ' + fmtTime(e.ends_at) : ''),
     h('div', { class: 'muted small' }, eventTypeLabel(e), ' · ', divisionLabel(e.division), e.location ? ' · ' + e.location : ''),
     e.cancelled ? h('div', { style: 'margin-top:6px' }, chip(t('cancelled'), 'cancelled')) : null,
@@ -1200,7 +1309,8 @@ on('/admin/event/([0-9a-f-]+)', async (id) => {
     const sel = select([['', '–'], ['present', t('st_present')], ['late', t('st_late')], ['absent', t('st_absent')], ['excused', t('st_excused')]], amap[p.id] || '', { style: 'width:auto;min-width:120px' });
     sels[p.id] = sel;
     return h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'title ellipsis' }, p.full_name),
-      h('div', { class: 'muted small' }, r ? t('rsvp_' + r.response) + (r.note ? ' · ' + r.note : '') : t('no_response'))), sel);
+      h('div', { class: 'muted small' }, r ? t('rsvp_' + r.response) + (r.note ? ' · ' + r.note : '') : t('no_response'),
+        arrived[p.id] ? h('span', { class: 'arrived' }, ' · ' + t('scanned_at', { time: fmtTime(arrived[p.id]) })) : null)), sel);
   }));
   const allPresent = h('button', { class: 'btn small', onclick: () => Object.entries(sels).forEach(([pid, s]) => { if (!s.value) s.value = (rmap[pid] && rmap[pid].response === 'no') ? 'absent' : 'present'; }) }, t('fill_from_rsvp'));
   const saveAtt = h('button', { class: 'btn primary block' }, t('save_attendance'));
@@ -1214,6 +1324,112 @@ on('/admin/event/([0-9a-f-]+)', async (id) => {
   }));
   add(out, [h('div', { style: 'margin-bottom:10px' }, allPresent), players.length ? tbl : h('div', { class: 'card muted' }, t('no_players_div')), saveAtt]);
   return out;
+}, { staff: true });
+
+// ---------------- QR check-in screen (shown on the coach's phone)
+on('/admin/checkin/([0-9a-f-]+)', async (id) => {
+  const tok = routeToken;
+  const alive = () => tok === routeToken;
+  const [e, ros] = await Promise.all([q(sb.from('events').select('*').eq('id', id).single()), roster(true)]);
+  const players = ros.filter((p) => p.status === 'active' && (e.division === 'all' || p.division === e.division));
+  const names = Object.fromEntries(ros.map((p) => [p.id, p.full_name]));
+
+  const qrBox = h('div', { class: 'qr-box' });
+  const codeEl = h('div', { class: 'qr-code' });
+  const bar = h('div', { class: 'qr-bar' }, h('i'));
+  const state = h('div', { class: 'muted small qr-state' });
+  const count = h('div', { class: 'big' });
+  const arrivals = h('div');
+  const missing = h('div');
+  const panel = h('div', { class: 'qr-panel' }, qrBox, codeEl, bar, h('p', { class: 'small', style: 'margin:10px 0 0;color:#333' }, t('qr_instructions')));
+
+  let tokenTimer = null, pollTimer = null, wake = null, lastCode = null;
+  async function keepAwake() {
+    try { if (navigator.wakeLock && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (x) { /* not supported */ }
+  }
+  function stop() {
+    clearTimeout(tokenTimer); clearInterval(pollTimer);
+    try { if (wake) wake.release(); } catch (x) { /* ignore */ }
+    document.removeEventListener('visibilitychange', onVis);
+  }
+  function onVis() { if (!alive()) return stop(); if (document.visibilityState === 'visible') { keepAwake(); refreshToken(); poll(); } }
+
+  async function refreshToken() {
+    clearTimeout(tokenTimer);
+    if (!alive()) return stop();
+    let next = 5;
+    try {
+      const r = await q(sb.rpc('checkin_token', { p_event: id }));
+      if (!alive()) return stop();
+      state.textContent = '';
+      if (r.cancelled) {
+        qrBox.replaceChildren(h('div', { class: 'qr-closed' }, t('cancelled')));
+        codeEl.textContent = ''; bar.style.visibility = 'hidden'; next = 60;
+      } else if (!r.open) {
+        const opensMs = new Date(r.opens_at).getTime();
+        qrBox.replaceChildren(h('div', { class: 'qr-closed' }, Date.now() < opensMs
+          ? t('checkin_opens_at', { time: fmtDateTime(r.opens_at) }) : t('checkin_closed_now')));
+        codeEl.textContent = ''; bar.style.visibility = 'hidden';
+        next = Date.now() < opensMs ? Math.min(60, Math.max(5, (opensMs - Date.now()) / 1000 + 1)) : 300;
+      } else {
+        if (r.code !== lastCode) {
+          lastCode = r.code;
+          qrBox.replaceChildren(qrSvg(checkinUrl(r.code)));
+          codeEl.textContent = spacedCode(r.code);
+        }
+        bar.style.visibility = '';
+        const secs = Math.max(1, Number(r.refresh_in) || 30);
+        const fill = bar.firstChild;
+        fill.style.transition = 'none';
+        fill.style.width = (100 * secs / 30) + '%';
+        void fill.offsetWidth;
+        fill.style.transition = 'width ' + secs + 's linear';
+        fill.style.width = '0%';
+        next = secs + 0.3;
+      }
+    } catch (x) {
+      if (!alive()) return stop();
+      state.textContent = t('checkin_reconnecting');
+      next = 5;
+    }
+    tokenTimer = setTimeout(refreshToken, next * 1000);
+  }
+
+  async function poll() {
+    if (!alive()) return stop();
+    try {
+      const rows = await q(sb.from('attendance').select('player_id,status,checked_in_at').eq('event_id', id));
+      if (!alive()) return stop();
+      const scanned = rows.filter((r) => r.checked_in_at).sort((a, b) => b.checked_in_at.localeCompare(a.checked_in_at));
+      const here = new Set(rows.filter((r) => r.status === 'present' || r.status === 'late').map((r) => r.player_id));
+      count.textContent = t('here_count', { n: here.size, total: players.length });
+      arrivals.replaceChildren(scanned.length
+        ? h('div', { class: 'list' }, scanned.map((r) => h('div', { class: 'item' },
+          h('div', { class: 'grow' }, h('div', { class: 'title ellipsis' }, names[r.player_id] || '?')),
+          h('span', { class: 'muted small' }, fmtTime(r.checked_in_at)), statusChip(r.status))))
+        : h('div', { class: 'card muted' }, t('no_scans_yet')));
+      const notYet = players.filter((p) => !rows.some((r) => r.player_id === p.id));
+      missing.replaceChildren(notYet.length
+        ? h('details', { class: 'card' }, h('summary', { class: 'small', style: 'cursor:pointer' }, t('not_yet', { n: notYet.length })),
+          h('p', { class: 'small muted', style: 'margin:8px 0 0' }, notYet.map((p) => p.full_name).join(' · ')))
+        : null);
+    } catch (x) { /* keep the last list; the next poll retries */ }
+  }
+
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('hashchange', function once() { window.removeEventListener('hashchange', once); stop(); });
+  keepAwake();
+  refreshToken();
+  poll();
+  pollTimer = setInterval(poll, 5000);
+
+  return h('div', { class: 'qr-screen' }, backLink('#/admin/event/' + id, e.title),
+    h('h1', { style: 'margin-bottom:4px' }, t('checkin_title')),
+    h('div', { class: 'muted small', style: 'margin-bottom:12px' }, fmtDateTime(e.starts_at), ' · ', divisionLabel(e.division),
+      ' · ', t('late_after_short', { n: e.late_after_min != null ? e.late_after_min : 10 })),
+    panel, state,
+    h('h2', null, t('arrivals')), count, h('div', { style: 'height:10px' }), arrivals, missing,
+    h('a', { class: 'btn block', href: '#/admin/event/' + id }, t('fix_attendance')));
 }, { staff: true });
 
 // ---------------- announcements

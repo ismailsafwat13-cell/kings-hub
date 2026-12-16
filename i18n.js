@@ -117,7 +117,26 @@ en: {
   mark_paid: 'Paid', mark_unpaid: 'Unpaid', mark_part: 'Part', amount_paid: 'Amount paid', not_recorded: 'Not recorded',
   excused_note: 'Excused: no practices attended', fee_marked: '{name} · {month}: {status}',
   fees_by_month: 'Fees by month', player_details: 'Player details', month_progress: '{paid} of {total} active players paid',
-  quick_mark_hint: 'Tap to mark a month. Paid and Unpaid use the amount in Due, so change it first if this month is different (e.g. 500 for December, Division B). Part lets you enter what they paid.'
+  quick_mark_hint: 'Tap to mark a month. Paid and Unpaid use the amount in Due, so change it first if this month is different (e.g. 500 for December, Division B). Part lets you enter what they paid.',
+
+  // QR check-in
+  checkin_title: 'Check in', checkin_cta: 'At the field? Check in', checkin_cta_sub: 'Scan the QR on the coach’s phone, or tap here to type its code',
+  checkin_how: 'Point your phone camera at the QR code on the coach’s phone and open the link. Or type the 6-character code shown under it.',
+  checkin_code: 'Code on the coach’s screen', checkin_button: 'Check in', checkin_working: 'Checking you in…',
+  checkin_success: 'You’re checked in', checkin_already: 'Already checked in', checked_in_title: 'You’re checked in',
+  arrived_at: 'Arrived {time}', scanned_at: 'scanned {time}',
+  checkin_late_note: 'Arrived after the late cut-off. If there was a reason, tell your coach.',
+  checkin_bad_code: 'That code doesn’t match. Check the code on the coach’s screen and try again.',
+  checkin_expired: 'That code has expired. Scan the coach’s screen again.',
+  checkin_no_event: 'There’s no session open for check-in right now.',
+  checkin_not_player: 'Only players can check in.', checkin_staff_only: 'Only coaches can show the check-in code.',
+  show_qr: 'Show check-in QR', qr_alt: 'Check-in QR code',
+  qr_instructions: 'Players: open your camera, scan, and tap the link. The code changes every 30 seconds.',
+  checkin_opens_at: 'Check-in opens {time}', checkin_closed_now: 'Check-in for this session has closed.',
+  checkin_reconnecting: 'No connection. Reconnecting…', arrivals: 'Arrivals', here_count: '{n} of {total} here',
+  no_scans_yet: 'No one has scanned yet.', not_yet: 'Not checked in yet ({n})',
+  late_after: 'Late after (minutes)', late_after_hint: 'Players who check in more than this many minutes after the meet time (or start time) are marked late.',
+  late_after_short: 'late after {n} min', fix_attendance: 'Mark or correct attendance by hand'
 },
 
 ar: {
@@ -237,6 +256,25 @@ ar: {
   mark_paid: 'مدفوع', mark_unpaid: 'غير مدفوع', mark_part: 'جزئي', amount_paid: 'المبلغ المدفوع', not_recorded: 'غير مسجل',
   excused_note: 'معفى: لم يحضر أي تمرين', fee_marked: '{name} · {month}: {status}',
   fees_by_month: 'الاشتراكات بالشهر', player_details: 'بيانات اللاعب', month_progress: '{paid} من {total} لاعب نشط دفعوا',
-  quick_mark_hint: 'اضغط لتحديد حالة الشهر. "مدفوع" و"غير مدفوع" يستخدمان المبلغ في خانة المستحق، فغيّره أولًا إذا كان الشهر مختلفًا (مثل 500 لشهر ديسمبر للقسم B). "جزئي" لإدخال المبلغ المدفوع.'
+  quick_mark_hint: 'اضغط لتحديد حالة الشهر. "مدفوع" و"غير مدفوع" يستخدمان المبلغ في خانة المستحق، فغيّره أولًا إذا كان الشهر مختلفًا (مثل 500 لشهر ديسمبر للقسم B). "جزئي" لإدخال المبلغ المدفوع.',
+
+  // QR check-in
+  checkin_title: 'تسجيل الحضور', checkin_cta: 'وصلت الملعب؟ سجّل حضورك', checkin_cta_sub: 'امسح الكود من موبايل المدرب، أو اضغط هنا واكتب الكود',
+  checkin_how: 'افتح كاميرا موبايلك ووجّهها على كود QR في موبايل المدرب واضغط الرابط. أو اكتب الكود المكوّن من 6 حروف المكتوب تحته.',
+  checkin_code: 'الكود على شاشة المدرب', checkin_button: 'سجّل حضوري', checkin_working: 'جارٍ تسجيل حضورك…',
+  checkin_success: 'تم تسجيل حضورك', checkin_already: 'حضورك متسجل بالفعل', checked_in_title: 'تم تسجيل حضورك',
+  arrived_at: 'وصلت {time}', scanned_at: 'سجّل {time}',
+  checkin_late_note: 'وصلت بعد موعد التأخير. لو كان عندك عذر، بلّغ المدرب.',
+  checkin_bad_code: 'الكود غير صحيح. راجع الكود على شاشة المدرب وحاول مرة أخرى.',
+  checkin_expired: 'الكود ده انتهى. امسح شاشة المدرب مرة تانية.',
+  checkin_no_event: 'لا يوجد تمرين أو ماتش مفتوح للتسجيل الآن.',
+  checkin_not_player: 'تسجيل الحضور للاعبين فقط.', checkin_staff_only: 'عرض كود الحضور للمدربين فقط.',
+  show_qr: 'اعرض كود الحضور', qr_alt: 'كود QR لتسجيل الحضور',
+  qr_instructions: 'للاعبين: افتح الكاميرا وامسح الكود واضغط الرابط. الكود بيتغير كل 30 ثانية.',
+  checkin_opens_at: 'التسجيل يفتح {time}', checkin_closed_now: 'انتهى وقت تسجيل الحضور لهذا الموعد.',
+  checkin_reconnecting: 'لا يوجد اتصال. جارٍ إعادة الاتصال…', arrivals: 'الحضور', here_count: '{n} من {total} حاضرين',
+  no_scans_yet: 'لم يسجّل أحد بعد.', not_yet: 'لم يسجّلوا بعد ({n})',
+  late_after: 'متأخر بعد (دقائق)', late_after_hint: 'اللاعب الذي يسجّل بعد هذا العدد من الدقائق من موعد التجمع (أو البداية) يُسجَّل متأخرًا.',
+  late_after_short: 'متأخر بعد {n} دقيقة', fix_attendance: 'تسجيل أو تعديل الحضور يدويًا'
 }
 };
